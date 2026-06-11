@@ -1,0 +1,19 @@
+{
+  "name": "ordens-servico/app",
+  "description": "Sistema web MVC para gerenciamento de ordens de servico.",
+  "type": "project",
+  "require": {
+    "php": ">=8.1",
+    "vlucas/phpdotenv": "^5.6"
+  },
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/"
+    },
+    "files": [
+      "app/Helpers/url.php",
+      "app/Helpers/flash.php",
+      "app/Helpers/permissions.php"
+    ]
+  }
+}

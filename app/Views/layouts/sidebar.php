@@ -9,6 +9,10 @@
                 <span class="sidebar-icon">DB</span>
                 <span>Dashboard</span>
             </a>
+            <a class="sidebar-link" href="<?= url('/dashboard/graficos'); ?>">
+                <span class="sidebar-icon">GR</span>
+                <span>Gráficos</span>
+            </a>
         </div>
 
         <?php if ($perfil === 'administrador'): ?>

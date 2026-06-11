@@ -20,6 +20,10 @@ $router->get('/dashboard', [DashboardController::class, 'index'], [
     'auth',
     'perfil' => ['administrador', 'tecnico', 'cliente'],
 ]);
+$router->get('/dashboard/graficos', [DashboardController::class, 'charts'], [
+    'auth',
+    'perfil' => ['administrador', 'tecnico', 'cliente'],
+]);
 
 $router->get('/relatorios', [RelatorioController::class, 'index'], ['auth', 'perfil' => ['administrador']]);
 

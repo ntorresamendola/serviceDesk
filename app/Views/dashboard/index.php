@@ -135,6 +135,7 @@ $statusTotals = $statusTotals ?? [];
                     <?php endif; ?>
 
                     <?php if (in_array($perfil, ['administrador', 'tecnico', 'cliente'], true)): ?>
+                        <a class="btn btn-outline-secondary" href="<?= url('/dashboard/graficos'); ?>">Ver gráficos</a>
                         <a class="btn btn-outline-secondary" href="<?= url('/ordens'); ?>">Consultar ordens</a>
                     <?php endif; ?>
                 </div>

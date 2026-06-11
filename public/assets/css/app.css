@@ -170,6 +170,15 @@ body {
     margin-bottom: 6px;
 }
 
+.chart-frame {
+    height: 300px;
+    position: relative;
+}
+
+.chart-frame-doughnut {
+    height: 280px;
+}
+
 .status-list {
     display: grid;
     gap: 16px;
@@ -209,5 +218,10 @@ body {
 
     .dashboard-title {
         font-size: 1.6rem;
+    }
+
+    .chart-frame,
+    .chart-frame-doughnut {
+        height: 260px;
     }
 }

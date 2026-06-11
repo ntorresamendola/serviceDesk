@@ -6,11 +6,11 @@ use App\Core\Model;
 use PDO;
 
 /**
- * Persiste e consulta anexos enviados para ordens de servico.
+ * Persiste e consulta anexos enviados para ordens de serviço.
  *
- * O model guarda apenas metadados no banco. O arquivo fisico fica em
+ * O model guarda apenas metadados no banco. O arquivo físico fica em
  * `storage/uploads`, fora de `public`, para que todo acesso passe pelo
- * controller e pelas regras de permissao da ordem.
+ * controller e pelas regras de permissão da ordem.
  */
 class OrdemServicoAnexo extends Model
 {
@@ -77,7 +77,7 @@ class OrdemServicoAnexo extends Model
     }
 
     /**
-     * Remove o registro do anexo depois que a permissao foi validada no controller.
+     * Remove o registro do anexo depois que a permissão foi validada no controller.
      */
     public function delete(int $id): bool
     {

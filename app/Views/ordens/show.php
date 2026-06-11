@@ -34,7 +34,7 @@
             <div class="card-body">
                 <h2 class="h5 mb-3">Anexos</h2>
 
-                <?php // Os links apontam para uma rota protegida, nao para storage direto. ?>
+                <?php // Os links apontam para uma rota protegida, não para storage direto. ?>
                 <?php if (($anexos ?? []) === []): ?>
                     <p class="text-muted">Nenhum anexo enviado.</p>
                 <?php else: ?>

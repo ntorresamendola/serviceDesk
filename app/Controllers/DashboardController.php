@@ -30,6 +30,27 @@ class DashboardController extends Controller
     }
 
     /**
+     * Exibe a área dedicada aos gráficos operacionais.
+     */
+    public function charts(): void
+    {
+        $ordemModel = new OrdemServico();
+        $scope = $this->scope();
+
+        $this->view('dashboard/charts', [
+            'perfil' => Auth::perfil(),
+            'statusTotals' => $ordemModel->countByStatus($scope),
+            'priorityTotals' => $ordemModel->countByPriority($scope),
+            'monthlyTotals' => $ordemModel->countByMonth($scope),
+            'categoryTotals' => $ordemModel->countByCategory($scope),
+            'technicianTotals' => $ordemModel->countByTechnician($scope),
+            'clientTotals' => $ordemModel->countByClient($scope),
+            'statusLabels' => OrdemServico::STATUSES,
+            'priorityLabels' => OrdemServico::PRIORIDADES,
+        ]);
+    }
+
+    /**
      * Define o escopo de consulta conforme o perfil autenticado.
      */
     private function scope(): array

@@ -422,7 +422,7 @@ class OrdemServicoController extends Controller
     }
 
     /**
-     * Recebe um anexo da ordem, valida conteudo e salva o arquivo em storage.
+     * Recebe um anexo da ordem, valida conteúdo e salva o arquivo em storage.
      */
     public function storeAttachment(): void
     {
@@ -455,7 +455,7 @@ class OrdemServicoController extends Controller
         $targetPath = $targetDirectory . DIRECTORY_SEPARATOR . $storedName;
         $relativePath = 'storage/uploads/ordens/' . $ordemId . '/' . $storedName;
 
-        // Em volumes Docker, a criacao pode falhar por permissao do host; o @ evita transformar aviso em 500.
+        // Em volumes Docker, a criação pode falhar por permissão do host; o @ evita transformar aviso em 500.
         if (!is_dir($targetDirectory) && !@mkdir($targetDirectory, 0775, true)) {
             flash('error', 'Não foi possível preparar a pasta de anexos.');
             $this->redirect('/ordens/show?id=' . $ordemId);
@@ -768,7 +768,7 @@ class OrdemServicoController extends Controller
     }
 
     /**
-     * Admin remove qualquer anexo; tecnico e cliente removem apenas o que enviaram.
+     * Admin remove qualquer anexo; técnico e cliente removem apenas o que enviaram.
      */
     private function canDeleteAttachment(array $anexo): bool
     {
@@ -835,7 +835,7 @@ class OrdemServicoController extends Controller
     }
 
     /**
-     * Usa o conteudo real do arquivo, e nao apenas a extensao enviada.
+     * Usa o conteúdo real do arquivo, e não apenas a extensão enviada.
      */
     private function detectAttachmentMimeType(string $tmpPath): string
     {
@@ -876,7 +876,7 @@ class OrdemServicoController extends Controller
     }
 
     /**
-     * Preserva um nome legivel para exibicao sem permitir caracteres de caminho.
+     * Preserva um nome legível para exibição sem permitir caracteres de caminho.
      */
     private function sanitizeOriginalFilename(string $filename): string
     {

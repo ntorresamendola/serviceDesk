@@ -180,6 +180,167 @@ class OrdemServico extends Model
     }
 
     /**
+     * Conta as ordens agrupadas por prioridade respeitando o escopo de acesso.
+     */
+    public function countByPriority(array $scope = []): array
+    {
+        $params = [];
+        $scopeWhere = $this->buildScopeWhere($scope, $params);
+        $where = $scopeWhere !== '' ? "WHERE {$scopeWhere}" : '';
+
+        $sql = "SELECT prioridade, COUNT(*) AS total
+                FROM {$this->table}
+                {$where}
+                GROUP BY prioridade";
+
+        $statement = $this->database->getConnection()->prepare($sql);
+        $this->bindParams($statement, $params);
+        $statement->execute();
+
+        $result = array_fill_keys(array_keys(self::PRIORIDADES), 0);
+
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $result[$row['prioridade']] = (int) $row['total'];
+        }
+
+        return $result;
+    }
+
+    /**
+     * Conta ordens abertas nos últimos meses para mostrar evolução de volume.
+     */
+    public function countByMonth(array $scope = [], int $months = 6): array
+    {
+        $months = max(1, min($months, 12));
+        $start = (new \DateTimeImmutable('first day of this month'))->modify('-' . ($months - 1) . ' months');
+        $params = [
+            'month_start' => $start->format('Y-m-d 00:00:00'),
+        ];
+        $conditions = ['ordens_servico.data_abertura >= :month_start'];
+        $scopeWhere = $this->buildScopeWhere($scope, $params);
+
+        if ($scopeWhere !== '') {
+            $conditions[] = $scopeWhere;
+        }
+
+        $sql = "SELECT DATE_FORMAT(ordens_servico.data_abertura, '%Y-%m') AS mes,
+                       COUNT(*) AS total
+                FROM {$this->table}
+                WHERE " . implode(' AND ', $conditions) . "
+                GROUP BY mes
+                ORDER BY mes";
+
+        $statement = $this->database->getConnection()->prepare($sql);
+        $this->bindParams($statement, $params);
+        $statement->execute();
+
+        $result = [];
+
+        for ($index = 0; $index < $months; $index++) {
+            $month = $start->modify("+{$index} months");
+            $result[$month->format('Y-m')] = [
+                'label' => $month->format('m/Y'),
+                'total' => 0,
+            ];
+        }
+
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (isset($result[$row['mes']])) {
+                $result[$row['mes']]['total'] = (int) $row['total'];
+            }
+        }
+
+        return array_values($result);
+    }
+
+    /**
+     * Retorna as categorias com maior volume de ordens no escopo informado.
+     */
+    public function countByCategory(array $scope = [], int $limit = 8): array
+    {
+        $params = [];
+        $scopeWhere = $this->buildScopeWhere($scope, $params);
+        $where = $scopeWhere !== '' ? "WHERE {$scopeWhere}" : '';
+        $limit = max(1, min($limit, 12));
+
+        $sql = "SELECT categorias.nome AS label,
+                       COUNT(*) AS total
+                FROM {$this->table}
+                INNER JOIN categorias ON categorias.id = ordens_servico.categoria_id
+                {$where}
+                GROUP BY categorias.id, categorias.nome
+                ORDER BY total DESC, categorias.nome
+                LIMIT {$limit}";
+
+        $statement = $this->database->getConnection()->prepare($sql);
+        $this->bindParams($statement, $params);
+        $statement->execute();
+
+        return array_map(static fn (array $row): array => [
+            'label' => $row['label'],
+            'total' => (int) $row['total'],
+        ], $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Agrupa ordens por técnico, incluindo a fila sem técnico quando existir.
+     */
+    public function countByTechnician(array $scope = [], int $limit = 8): array
+    {
+        $params = [];
+        $scopeWhere = $this->buildScopeWhere($scope, $params);
+        $where = $scopeWhere !== '' ? "WHERE {$scopeWhere}" : '';
+        $limit = max(1, min($limit, 12));
+
+        $sql = "SELECT COALESCE(tecnicos.nome, 'Sem técnico') AS label,
+                       COUNT(*) AS total
+                FROM {$this->table}
+                LEFT JOIN usuarios AS tecnicos ON tecnicos.id = ordens_servico.tecnico_id
+                {$where}
+                GROUP BY label
+                ORDER BY total DESC, label
+                LIMIT {$limit}";
+
+        $statement = $this->database->getConnection()->prepare($sql);
+        $this->bindParams($statement, $params);
+        $statement->execute();
+
+        return array_map(static fn (array $row): array => [
+            'label' => $row['label'],
+            'total' => (int) $row['total'],
+        ], $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Agrupa ordens por cliente para medir volume de abertura por conta.
+     */
+    public function countByClient(array $scope = [], int $limit = 8): array
+    {
+        $params = [];
+        $scopeWhere = $this->buildScopeWhere($scope, $params);
+        $where = $scopeWhere !== '' ? "WHERE {$scopeWhere}" : '';
+        $limit = max(1, min($limit, 12));
+
+        $sql = "SELECT clientes.nome AS label,
+                       COUNT(*) AS total
+                FROM {$this->table}
+                INNER JOIN clientes ON clientes.id = ordens_servico.cliente_id
+                {$where}
+                GROUP BY clientes.id, clientes.nome
+                ORDER BY total DESC, clientes.nome
+                LIMIT {$limit}";
+
+        $statement = $this->database->getConnection()->prepare($sql);
+        $this->bindParams($statement, $params);
+        $statement->execute();
+
+        return array_map(static fn (array $row): array => [
+            'label' => $row['label'],
+            'total' => (int) $row['total'],
+        ], $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
      * Retorna as linhas detalhadas usadas na área de relatórios.
      */
     public function reportRows(array $filters = []): array

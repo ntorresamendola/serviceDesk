@@ -3,7 +3,7 @@
 O ServiceDesk é uma aplicação web para gerenciar ordens de serviço, clientes, técnicos, comentários, anexos e indicadores operacionais de atendimento em ambiente corporativo.
 
 ## Índice
-- [O que o Service Desk oferece][#-o-que-o-servicedesk-oferece]
+- [O que o Service Desk oferece](#o-que-o-servicedesk-oferece)
 - [Tecnologia](#tecnologia)
 - [Dependências e ambiente](#dependências-e-ambiente)
 - [Instalação das dependências](#instalação-das-dependências)

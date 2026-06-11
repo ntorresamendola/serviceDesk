@@ -32,6 +32,77 @@
 
         <div class="card dashboard-panel mt-3">
             <div class="card-body">
+                <h2 class="h5 mb-3">Anexos</h2>
+
+                <?php // Os links apontam para uma rota protegida, nao para storage direto. ?>
+                <?php if (($anexos ?? []) === []): ?>
+                    <p class="text-muted">Nenhum anexo enviado.</p>
+                <?php else: ?>
+                    <div class="status-list mb-4">
+                        <?php foreach ($anexos as $anexo): ?>
+                            <?php
+                            $tamanho = (int) ($anexo['tamanho'] ?? 0);
+                            $tamanhoFormatado = $tamanho >= 1048576
+                                ? number_format($tamanho / 1048576, 1, ',', '.') . ' MB'
+                                : number_format($tamanho / 1024, 1, ',', '.') . ' KB';
+                            $canDeleteAttachment = ($perfil ?? null) === 'administrador'
+                                || (
+                                    in_array($perfil ?? null, ['tecnico', 'cliente'], true)
+                                    && (int) ($anexo['usuario_id'] ?? 0) === (int) ($usuarioLogadoId ?? 0)
+                                );
+                            ?>
+                            <div class="status-item">
+                                <span class="status-dot bg-success"></span>
+                                <div class="w-100">
+                                    <div class="d-flex flex-wrap justify-content-between gap-2 mb-1">
+                                        <strong><?= htmlspecialchars($anexo['nome_original']); ?></strong>
+                                        <small class="text-muted">
+                                            <?= date('d/m/Y H:i', strtotime($anexo['created_at'])); ?>
+                                        </small>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2 mb-2">
+                                        <span class="badge text-bg-light border"><?= htmlspecialchars($tamanhoFormatado); ?></span>
+                                        <span class="badge text-bg-light border">
+                                            Enviado por <?= htmlspecialchars($anexo['usuario_nome']); ?>
+                                        </span>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <a class="btn btn-sm btn-outline-primary" href="<?= url('/ordens/anexos/download?id=' . (int) $anexo['id']); ?>">
+                                            Baixar anexo
+                                        </a>
+                                        <?php if ($canDeleteAttachment): ?>
+                                            <form action="<?= url('/ordens/anexos/delete'); ?>" method="post" onsubmit="return confirm('Tem certeza que deseja excluir este anexo? Esta ação é irreversível.');">
+                                                <?= csrf_field(); ?>
+                                                <input type="hidden" name="id" value="<?= (int) $anexo['id']; ?>">
+                                                <button class="btn btn-sm btn-outline-danger" type="submit">Excluir</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+
+                <form action="<?= url('/ordens/anexos'); ?>" method="post" enctype="multipart/form-data">
+                    <?= csrf_field(); ?>
+                    <input type="hidden" name="ordem_servico_id" value="<?= (int) $ordem['id']; ?>">
+
+                    <div class="mb-3">
+                        <label class="form-label" for="arquivo">Novo anexo</label>
+                        <input class="form-control" id="arquivo" name="arquivo" type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.docx,.xlsx" required>
+                        <div class="form-text">PDF, PNG, JPG, TXT, DOCX ou XLSX, até 5 MB.</div>
+                    </div>
+
+                    <div class="d-flex justify-content-end">
+                        <button class="btn btn-primary" type="submit">Enviar anexo</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card dashboard-panel mt-3">
+            <div class="card-body">
                 <h2 class="h5 mb-3">Comentários</h2>
 
                 <?php if (($comentarios ?? []) === []): ?>

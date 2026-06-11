@@ -9,6 +9,7 @@ use App\Models\Categoria;
 use App\Models\ComentarioOrdem;
 use App\Models\Cliente;
 use App\Models\OrdemServico;
+use App\Models\OrdemServicoAnexo;
 use App\Models\Usuario;
 use DateTimeImmutable;
 use PDOException;
@@ -21,6 +22,17 @@ use PDOException;
  */
 class OrdemServicoController extends Controller
 {
+    private const MAX_ATTACHMENT_SIZE = 5242880;
+
+    private const ALLOWED_ATTACHMENT_MIME_TYPES = [
+        'application/pdf' => 'pdf',
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'text/plain' => 'txt',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => 'xlsx',
+    ];
+
     /**
      * Lista ordens com filtros e escopo de acesso por perfil.
      */
@@ -190,6 +202,7 @@ class OrdemServicoController extends Controller
 
         $this->view('ordens/show', [
             'ordem' => $ordem,
+            'anexos' => (new OrdemServicoAnexo())->forOrder((int) $ordem['id']),
             'comentarios' => (new ComentarioOrdem())->forOrder(
                 (int) $ordem['id'],
                 in_array(Auth::perfil(), ['administrador', 'tecnico'], true)
@@ -408,6 +421,147 @@ class OrdemServicoController extends Controller
         $this->redirect('/ordens/show?id=' . $ordemId);
     }
 
+    /**
+     * Recebe um anexo da ordem, valida conteudo e salva o arquivo em storage.
+     */
+    public function storeAttachment(): void
+    {
+        $ordemId = (int) Request::input('ordem_servico_id');
+        $ordem = (new OrdemServico())->find($ordemId, $this->scope());
+
+        if (!$ordem) {
+            flash('error', 'Ordem de serviço não encontrada ou sem permissão de acesso.');
+            $this->redirect('/ordens');
+        }
+
+        $file = $_FILES['arquivo'] ?? null;
+        $errors = $this->validateAttachmentUpload($file);
+
+        if ($errors !== []) {
+            flash('error', implode(' ', $errors));
+            $this->redirect('/ordens/show?id=' . $ordemId);
+        }
+
+        $mimeType = $this->detectAttachmentMimeType((string) $file['tmp_name']);
+        $extension = $this->resolveAttachmentExtension($file, $mimeType);
+
+        if ($extension === null) {
+            flash('error', 'Formato de arquivo não permitido. Use PDF, PNG, JPG, TXT, DOCX ou XLSX.');
+            $this->redirect('/ordens/show?id=' . $ordemId);
+        }
+
+        $storedName = bin2hex(random_bytes(16)) . '.' . $extension;
+        $targetDirectory = $this->attachmentUploadDirectory($ordemId);
+        $targetPath = $targetDirectory . DIRECTORY_SEPARATOR . $storedName;
+        $relativePath = 'storage/uploads/ordens/' . $ordemId . '/' . $storedName;
+
+        // Em volumes Docker, a criacao pode falhar por permissao do host; o @ evita transformar aviso em 500.
+        if (!is_dir($targetDirectory) && !@mkdir($targetDirectory, 0775, true)) {
+            flash('error', 'Não foi possível preparar a pasta de anexos.');
+            $this->redirect('/ordens/show?id=' . $ordemId);
+        }
+
+        if (!move_uploaded_file((string) $file['tmp_name'], $targetPath)) {
+            flash('error', 'Não foi possível salvar o anexo enviado.');
+            $this->redirect('/ordens/show?id=' . $ordemId);
+        }
+
+        try {
+            (new OrdemServicoAnexo())->create([
+                'ordem_servico_id' => $ordemId,
+                'usuario_id' => (int) (Auth::user()['id'] ?? 0),
+                'nome_original' => $this->sanitizeOriginalFilename((string) $file['name']),
+                'nome_arquivo' => $storedName,
+                'caminho' => $relativePath,
+                'mime_type' => $mimeType,
+                'tamanho' => (int) $file['size'],
+            ]);
+        } catch (PDOException $exception) {
+            @unlink($targetPath);
+            flash('error', $this->databaseErrorMessage($exception, 'registrar o anexo', 'Não foi possível registrar o anexo.'));
+            $this->redirect('/ordens/show?id=' . $ordemId);
+        }
+
+        flash('success', 'Anexo enviado com sucesso.');
+        $this->redirect('/ordens/show?id=' . $ordemId);
+    }
+
+    /**
+     * Entrega o arquivo somente depois de confirmar acesso a ordem vinculada.
+     */
+    public function downloadAttachment(): void
+    {
+        $anexoId = (int) Request::input('id');
+        $anexo = (new OrdemServicoAnexo())->find($anexoId);
+
+        if (!$anexo) {
+            flash('error', 'Anexo não encontrado.');
+            $this->redirect('/ordens');
+        }
+
+        $ordem = (new OrdemServico())->find((int) $anexo['ordem_servico_id'], $this->scope());
+
+        if (!$ordem) {
+            flash('error', 'Você não tem permissão para baixar este anexo.');
+            $this->redirect('/ordens');
+        }
+
+        $realPath = $this->resolveAttachmentPath((string) $anexo['caminho']);
+
+        if ($realPath === null || !is_file($realPath)) {
+            flash('error', 'Arquivo do anexo não encontrado no servidor.');
+            $this->redirect('/ordens/show?id=' . (int) $ordem['id']);
+        }
+
+        $downloadName = $this->sanitizeOriginalFilename((string) $anexo['nome_original']);
+
+        header('Content-Type: ' . $anexo['mime_type']);
+        header('Content-Length: ' . filesize($realPath));
+        header('Content-Disposition: attachment; filename="' . addcslashes($downloadName, '"\\') . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
+        header('X-Content-Type-Options: nosniff');
+
+        readfile($realPath);
+        exit;
+    }
+
+    /**
+     * Exclui anexos respeitando acesso a ordem e autoria do arquivo.
+     */
+    public function destroyAttachment(): void
+    {
+        $anexoId = (int) Request::input('id');
+        $anexoModel = new OrdemServicoAnexo();
+        $anexo = $anexoModel->find($anexoId);
+
+        if (!$anexo) {
+            flash('error', 'Anexo não encontrado.');
+            $this->redirect('/ordens');
+        }
+
+        $ordem = (new OrdemServico())->find((int) $anexo['ordem_servico_id'], $this->scope());
+
+        if (!$ordem || !$this->canDeleteAttachment($anexo)) {
+            flash('error', 'Você não tem permissão para excluir este anexo.');
+            $this->redirect('/ordens');
+        }
+
+        $realPath = $this->resolveAttachmentPath((string) $anexo['caminho']);
+
+        try {
+            $anexoModel->delete($anexoId);
+        } catch (PDOException $exception) {
+            flash('error', $this->databaseErrorMessage($exception, 'excluir o anexo', 'Não foi possível excluir o anexo.'));
+            $this->redirect('/ordens/show?id=' . (int) $ordem['id']);
+        }
+
+        if ($realPath !== null && is_file($realPath)) {
+            @unlink($realPath);
+        }
+
+        flash('success', 'Anexo excluído com sucesso.');
+        $this->redirect('/ordens/show?id=' . (int) $ordem['id']);
+    }
+
     private function input(): array
     {
         return [
@@ -611,5 +765,134 @@ class OrdemServicoController extends Controller
         }
 
         return (int) ($comentario['usuario_id'] ?? 0) === (int) ($usuario['id'] ?? 0);
+    }
+
+    /**
+     * Admin remove qualquer anexo; tecnico e cliente removem apenas o que enviaram.
+     */
+    private function canDeleteAttachment(array $anexo): bool
+    {
+        $usuario = Auth::user();
+        $perfil = $usuario['perfil'] ?? null;
+
+        if ($perfil === 'administrador') {
+            return true;
+        }
+
+        if (!in_array($perfil, ['tecnico', 'cliente'], true)) {
+            return false;
+        }
+
+        return (int) ($anexo['usuario_id'] ?? 0) === (int) ($usuario['id'] ?? 0);
+    }
+
+    /**
+     * Centraliza as regras de aceite para impedir uploads grandes ou inesperados.
+     */
+    private function validateAttachmentUpload(?array $file): array
+    {
+        if (!$file || !isset($file['error'])) {
+            return ['Selecione um arquivo para anexar.'];
+        }
+
+        if ($file['error'] !== UPLOAD_ERR_OK) {
+            return [$this->attachmentUploadErrorMessage((int) $file['error'])];
+        }
+
+        if ((int) $file['size'] <= 0) {
+            return ['O arquivo enviado está vazio.'];
+        }
+
+        if ((int) $file['size'] > self::MAX_ATTACHMENT_SIZE) {
+            return ['O anexo deve ter no máximo 5 MB.'];
+        }
+
+        $mimeType = $this->detectAttachmentMimeType((string) $file['tmp_name']);
+
+        if ($this->resolveAttachmentExtension($file, $mimeType) === null) {
+            return ['Formato de arquivo não permitido. Use PDF, PNG, JPG, TXT, DOCX ou XLSX.'];
+        }
+
+        return [];
+    }
+
+    /**
+     * Resolve a extensao salva a partir do MIME real e, para Office, da extensao.
+     */
+    private function resolveAttachmentExtension(array $file, string $mimeType): ?string
+    {
+        if (array_key_exists($mimeType, self::ALLOWED_ATTACHMENT_MIME_TYPES)) {
+            return self::ALLOWED_ATTACHMENT_MIME_TYPES[$mimeType];
+        }
+
+        $originalExtension = strtolower(pathinfo((string) ($file['name'] ?? ''), PATHINFO_EXTENSION));
+
+        if ($mimeType === 'application/zip' && in_array($originalExtension, ['docx', 'xlsx'], true)) {
+            return $originalExtension;
+        }
+
+        return null;
+    }
+
+    /**
+     * Usa o conteudo real do arquivo, e nao apenas a extensao enviada.
+     */
+    private function detectAttachmentMimeType(string $tmpPath): string
+    {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+
+        if ($finfo === false) {
+            return '';
+        }
+
+        $mimeType = finfo_file($finfo, $tmpPath) ?: '';
+        finfo_close($finfo);
+
+        return $mimeType;
+    }
+
+    /**
+     * Mantem todos os anexos dentro de storage/uploads/ordens/{id}.
+     */
+    private function attachmentUploadDirectory(int $ordemId): string
+    {
+        return dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'ordens' . DIRECTORY_SEPARATOR . $ordemId;
+    }
+
+    /**
+     * Resolve caminhos persistidos garantindo que continuem dentro de storage/uploads.
+     */
+    private function resolveAttachmentPath(string $relativePath): ?string
+    {
+        $path = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $relativePath;
+        $storageRoot = realpath(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'uploads');
+        $realPath = realpath($path);
+
+        if (!$storageRoot || !$realPath || !str_starts_with($realPath, $storageRoot . DIRECTORY_SEPARATOR)) {
+            return null;
+        }
+
+        return $realPath;
+    }
+
+    /**
+     * Preserva um nome legivel para exibicao sem permitir caracteres de caminho.
+     */
+    private function sanitizeOriginalFilename(string $filename): string
+    {
+        $filename = trim(str_replace(["\0", '/', '\\'], '', $filename));
+
+        return $filename !== '' ? mb_substr($filename, 0, 255) : 'anexo';
+    }
+
+    private function attachmentUploadErrorMessage(int $errorCode): string
+    {
+        return match ($errorCode) {
+            UPLOAD_ERR_INI_SIZE,
+            UPLOAD_ERR_FORM_SIZE => 'O arquivo enviado ultrapassa o tamanho permitido.',
+            UPLOAD_ERR_PARTIAL => 'O upload foi interrompido antes de terminar.',
+            UPLOAD_ERR_NO_FILE => 'Selecione um arquivo para anexar.',
+            default => 'Não foi possível receber o arquivo enviado.',
+        };
     }
 }

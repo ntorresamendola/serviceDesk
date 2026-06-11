@@ -67,6 +67,18 @@ $router->post('/ordens/comment', [OrdemServicoController::class, 'storeComment']
     'auth',
     'perfil' => ['administrador', 'tecnico', 'cliente'],
 ]);
+$router->post('/ordens/anexos', [OrdemServicoController::class, 'storeAttachment'], [
+    'auth',
+    'perfil' => ['administrador', 'tecnico', 'cliente'],
+]);
+$router->get('/ordens/anexos/download', [OrdemServicoController::class, 'downloadAttachment'], [
+    'auth',
+    'perfil' => ['administrador', 'tecnico', 'cliente'],
+]);
+$router->post('/ordens/anexos/delete', [OrdemServicoController::class, 'destroyAttachment'], [
+    'auth',
+    'perfil' => ['administrador', 'tecnico', 'cliente'],
+]);
 $router->get('/ordens/comment/edit', [OrdemServicoController::class, 'editComment'], ['auth', 'comentario']);
 $router->post('/ordens/comment/update', [OrdemServicoController::class, 'updateComment'], ['auth', 'comentario']);
 $router->post('/ordens/comment/delete', [OrdemServicoController::class, 'destroyComment'], ['auth', 'comentario']);
